@@ -1,0 +1,1 @@
+{"name":"stockroom-local-preview","private":true,"scripts":{"dev":"python3 preview.py"}}

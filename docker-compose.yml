@@ -1,0 +1,19 @@
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: local-root-password
+      MYSQL_DATABASE: retail_inventory
+      MYSQL_USER: retail_user
+      MYSQL_PASSWORD: retail_password
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - retail_mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+volumes:
+  retail_mysql:
