@@ -1,3 +1,5 @@
+import os
+from django.conf import settings
 from datetime import timedelta
 from decimal import Decimal
 from django.contrib.auth import get_user_model
@@ -17,8 +19,40 @@ class Command(BaseCommand):
         User = get_user_model()
         if User.objects.filter(username__in=["manager", "customer"]).exists():
             raise CommandError("Demo usernames already exist.")
-        User.objects.create_user("manager", password="RetailDemo123!", first_name="Store", last_name="Manager", is_staff=True)
-        shopper = User.objects.create_user("customer", password="RetailDemo123!", first_name="Aarav", last_name="Sharma")
+        if settings.DEBUG:
+            manager_password = "RetailDemo123!"
+            customer_password = "RetailDemo123!"
+        else:
+            manager_password = os.getenv("DEMO_MANAGER_PASSWORD")
+            customer_password = os.getenv("DEMO_CUSTOMER_PASSWORD")
+
+            if (
+                not manager_password
+                or not customer_password
+                or min(len(manager_password), len(customer_password)) < 16
+                or manager_password == customer_password
+                or "RetailDemo123!" in (
+                    manager_password, customer_password
+                )
+            ):
+                raise CommandError(
+                    "Configure distinct strong production demo passwords."
+                )
+
+        User.objects.create_user(
+            "manager",
+            password=manager_password,
+            first_name="Store",
+            last_name="Manager",
+            is_staff=True
+        )
+
+        shopper = User.objects.create_user(
+            "customer",
+            password=customer_password,
+            first_name="Aarav",
+            last_name="Sharma"
+        )
         categories = {name: Category.objects.get_or_create(name=name)[0] for name in ["Electronics", "Accessories", "Home & Living", "Office", "Lifestyle"]}
         rows = [
             ("EL-1001", "Wireless Headphones", "Electronics", "2499", 43, 10),
@@ -67,4 +101,4 @@ class Command(BaseCommand):
                 change_order_status(o.pk, state)
             date = now - timedelta(days=day, minutes=len(examples)-o.pk if o.pk <= len(examples) else 0)
             Order.objects.filter(pk=o.pk).update(created_at=date)
-        self.stdout.write(self.style.SUCCESS("Demo seeded. manager / customer | password: RetailDemo123!"))
+        self.stdout.write(self.style.SUCCESS("Demo accounts and data seeded successfully"))
