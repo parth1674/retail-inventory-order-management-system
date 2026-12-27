@@ -1,6 +1,6 @@
 # Stockroom — Retail Inventory & Order Management System
 
-A working portfolio/practice reconstruction of the **Retail Inventory & Order Management System** described in Parth Verma's ATS resume. It uses the exact project stack: **Python, Django, React.js, MySQL, REST APIs**. The original dashboard source/screenshot was not provided; Stockroom is a new dashboard based on the stated features and previous discussion. All sample customers, products, orders and credentials are fictional. This is not evidence of historical employment or production deployment.
+A working portfolio/practice reconstruction of the **Retail Inventory & Order Management System** described in Parth Verma's ATS resume. It uses the exact project stack: **Python, Django, React.js, MySQL, REST APIs**. The original dashboard source/screenshot was not provided; Stockroom is a new dashboard based on the stated features and previous discussion. All sample customers, products, orders and credentials are fictional. This is a deployed portfolio reconstruction, not evidence of historical employment or an original employer deployment.
 
 ## What you can demonstrate
 
@@ -170,6 +170,40 @@ retail-inventory/
 - [INTERVIEW_PREPARATION.md](docs/INTERVIEW_PREPARATION.md) — project-specific short interview answers and walkthrough.
 - [TEST_REPORT.md](docs/TEST_REPORT.md) — executed checks, expected behavior and known limitations.
 
-## Deployment notes
+## Live Deployment
 
-Use a conventional Python web host or Docker service, MySQL on a private network and a reverse proxy or static frontend hosting. For public deployment, configure production WSGI server, secret key, TLS, strict allowed hosts, secure token lifecycle and non-demo accounts; build frontend via `npm run build`, and point `VITE_API_BASE` to the HTTPS API or use same-origin routing. Run `migrate` as a release step. The included Django development server and demo accounts are for local practice only.
+- Frontend: https://stockroom-retail.vercel.app/
+- Backend: Railway (Django REST Framework)
+- Database: Railway MySQL
+- Application Server: Gunicorn
+- Version Control: Git and GitHub
+
+### Production Architecture
+
+React.js (Vercel)
+    -> HTTPS REST API
+    -> Django REST Framework (Railway)
+    -> Django ORM
+    -> MySQL (Railway Private Network)
+
+### Production Verification
+
+- User authentication
+- Role-based access control
+- Product creation and duplicate SKU validation
+- Order creation and automatic stock deduction
+- Order cancellation and stock restoration
+- Insufficient stock validation
+- Database persistence
+
+### Security Configuration
+
+- Environment-based configuration
+- Django DEBUG disabled in production
+- Restricted allowed hosts and CORS origins
+- Token-based authentication
+- Separate production credentials
+- Sensitive environment files excluded from Git
+
+This is a deployed portfolio demonstration using fictional
+retail data, not an employer's production system.
