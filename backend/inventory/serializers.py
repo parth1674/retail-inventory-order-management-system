@@ -1,8 +1,68 @@
+from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import serializers
 from .models import Category, Product, Stock, Customer, Order, OrderItem, StockMovement
 from .services import record_movement
 from decimal import Decimal
+
+class CustomerRegistrationSerializer(serializers.Serializer):
+    """Public signup always creates a non-privileged user and linked customer."""
+    name = serializers.CharField(max_length=120)
+    email = serializers.EmailField(max_length=254)
+    username = serializers.RegexField(
+        regex=r"^[A-Za-z0-9][A-Za-z0-9_.-]{2,149}$",
+        max_length=150,
+        error_messages={"invalid": "Use 3–150 letters, numbers, dots, underscores or hyphens, starting with a letter or number."},
+    )
+    password = serializers.CharField(
+        write_only=True, min_length=12, max_length=128,
+        trim_whitespace=False, style={"input_type": "password"},
+    )
+
+    def validate_username(self, value):
+        username = value.lower()
+        if get_user_model().objects.filter(username__iexact=username).exists():
+            raise serializers.ValidationError("This username is unavailable.")
+        return username
+
+    def validate_email(self, value):
+        email = value.lower()
+        if (Customer.objects.filter(email__iexact=email).exists()
+                or get_user_model().objects.filter(email__iexact=email).exists()):
+            raise serializers.ValidationError("This email is unavailable.")
+        return email
+
+    def validate(self, attrs):
+        first_name, _, last_name = attrs["name"].partition(" ")
+        candidate = get_user_model()(
+            username=attrs["username"], email=attrs["email"],
+            first_name=first_name, last_name=last_name,
+        )
+        try:
+            validate_password(attrs["password"], user=candidate)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"password": list(exc.messages)}) from exc
+        return attrs
+
+    @transaction.atomic
+    def create(self, validated_data):
+        first_name, _, last_name = validated_data["name"].partition(" ")
+        user = get_user_model().objects.create_user(
+            username=validated_data["username"],
+            email=validated_data["email"],
+            password=validated_data["password"],
+            first_name=first_name,
+            last_name=last_name,
+            is_staff=False,
+            is_superuser=False,
+        )
+        Customer.objects.create(
+            user=user, name=validated_data["name"], email=validated_data["email"],
+        )
+        return user
+
 
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:

@@ -9,6 +9,6 @@ router.register("customers", views.CustomerViewSet)
 router.register("orders", views.OrderViewSet, basename="orders")
 router.register("movements", views.MovementViewSet)
 urlpatterns = [
-    path("health/", views.health), path("auth/login/", views.login), path("auth/me/", views.me),
+    path("health/", views.health), path("auth/login/", views.login), path("auth/register/", views.register), path("auth/me/", views.me),
     path("auth/logout/", views.logout), path("dashboard/", views.dashboard), path("", include(router.urls)),
 ]

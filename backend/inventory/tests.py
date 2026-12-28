@@ -109,3 +109,104 @@ class RetailAPITests(APITestCase):
     def test_search(self):
         self.assertEqual(len(self.client.get("/api/products/?search=mouse").data),1)
         self.assertEqual(len(self.client.get("/api/products/?search=keyboard").data),0)
+
+
+class CustomerRegistrationTests(APITestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.url = "/api/auth/register/"
+        self.payload = {
+            "name": "Demo Shopper",
+            "username": "new-shopper",
+            "email": "new-shopper@example.test",
+            "password": "Demo-River!7392",
+        }
+
+    def register(self, **overrides):
+        return self.client.post(self.url, {**self.payload, **overrides}, format="json")
+
+    def test_registration_creates_linked_customer_with_hashed_password(self):
+        response = self.register()
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertNotIn("password", response.data)
+        user = get_user_model().objects.get(username="new-shopper")
+        self.assertTrue(user.check_password(self.payload["password"]))
+        self.assertNotEqual(user.password, self.payload["password"])
+        self.assertFalse(user.is_staff)
+        self.assertFalse(user.is_superuser)
+        self.assertEqual(Customer.objects.get(user=user).email, self.payload["email"])
+
+    def test_registration_then_login_and_order_isolation(self):
+        self.assertEqual(self.register().status_code, 201)
+        self.assertEqual(self.register(username="second-shopper", email="second@example.test").status_code, 201)
+        category = Category.objects.create(name="Test category")
+        product = Product.objects.create(category=category, name="Test product", sku="REG-1", price=Decimal("25.00"))
+        stock = Stock.objects.create(product=product, quantity=5, reorder_level=1)
+        manager = get_user_model().objects.create_user("registration-manager", password="test-pass", is_staff=True)
+        login = self.client.post("/api/auth/login/", {
+            "username": self.payload["username"], "password": self.payload["password"],
+        }, format="json")
+        self.assertEqual(login.status_code, 200, login.data)
+        self.assertEqual(login.data["user"]["role"], "customer")
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + login.data["token"])
+        self.assertEqual(self.client.get("/api/orders/").data, [])
+        r = self.client.post("/api/orders/", {"items": [{"product_id": product.pk, "quantity": 2}]}, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        stock.refresh_from_db()
+        self.assertEqual(stock.quantity, 3)
+        self.assertEqual(Order.objects.get(pk=r.data["id"]).customer.user.username, self.payload["username"])
+        self.assertEqual(self.client.get("/api/stock/").status_code, 403)
+        self.assertEqual(self.client.get("/api/customers/").status_code, 403)
+        self.assertEqual(self.client.post("/api/products/", {}, format="json").status_code, 403)
+        self.client.credentials()
+        second = get_user_model().objects.get(username="second-shopper")
+        self.client.force_authenticate(second)
+        self.assertEqual(self.client.get("/api/orders/").data, [])
+        self.assertEqual(self.client.get(f"/api/orders/{r.data['id']}/").status_code, 404)
+        self.client.force_authenticate(manager)
+        self.assertEqual(len(self.client.get("/api/orders/").data), 1)
+        self.assertEqual(len(self.client.get("/api/customers/").data), 2)
+
+    def test_duplicate_username_case_insensitive(self):
+        self.assertEqual(self.register().status_code, 201)
+        self.assertEqual(self.register(username="NEW-SHOPPER", email="other@example.test").status_code, 400)
+        self.assertEqual(get_user_model().objects.count(), 1)
+
+    def test_existing_customer_email_cannot_be_claimed(self):
+        Customer.objects.create(name="Existing", email="existing@example.test")
+        self.assertEqual(self.register(email="EXISTING@example.test").status_code, 400)
+        self.assertFalse(get_user_model().objects.exists())
+
+    def test_duplicate_registration_email(self):
+        self.assertEqual(self.register().status_code, 201)
+        self.assertEqual(self.register(username="other-shopper", email="NEW-SHOPPER@example.test").status_code, 400)
+        self.assertEqual(get_user_model().objects.count(), 1)
+        self.assertEqual(Customer.objects.count(), 1)
+
+    def test_weak_password_and_invalid_email_rejected(self):
+        self.assertEqual(self.register(password="123456789012").status_code, 400)
+        self.assertEqual(self.register(email="not-an-email").status_code, 400)
+        self.assertEqual(self.register(username="bad username").status_code, 400)
+        self.assertFalse(get_user_model().objects.exists())
+
+    def test_registration_cannot_escalate_privileges(self):
+        response = self.register(is_staff=True, is_superuser=True, role="manager")
+        self.assertEqual(response.status_code, 201, response.data)
+        user = get_user_model().objects.get(username=self.payload["username"])
+        self.assertFalse(user.is_staff)
+        self.assertFalse(user.is_superuser)
+
+    def test_atomic_rollback_if_customer_creation_fails(self):
+        from django.db import IntegrityError
+        from unittest.mock import patch
+        with patch("inventory.serializers.Customer.objects.create", side_effect=IntegrityError("duplicate")):
+            self.assertEqual(self.register().status_code, 400)
+        self.assertFalse(get_user_model().objects.exists())
+        self.assertFalse(Customer.objects.exists())
+
+    def test_registration_rate_limit(self):
+        for _ in range(10):
+            self.assertEqual(self.register(password="bad").status_code, 400)
+        self.assertEqual(self.register().status_code, 429)

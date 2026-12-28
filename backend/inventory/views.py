@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import viewsets, mixins, status
 from rest_framework.authtoken.models import Token
-from rest_framework.decorators import action, api_view, permission_classes, throttle_classes
+from rest_framework.decorators import action, api_view, authentication_classes, permission_classes, throttle_classes
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import BasePermission, IsAuthenticated, AllowAny, SAFE_METHODS, IsAdminUser
 from rest_framework.response import Response
@@ -22,7 +22,13 @@ class ManagerOrRead(BasePermission):
         return request.user.is_authenticated and (request.method in SAFE_METHODS or request.user.is_staff)
 
 class LoginThrottle(AnonRateThrottle):
+    scope = "login"
     rate = "20/min"
+
+
+class RegistrationThrottle(AnonRateThrottle):
+    scope = "registration"
+    rate = "10/hour"
 
 def profile(user):
     return {"username": user.username, "name": user.get_full_name() or user.username,
@@ -37,6 +43,22 @@ def login(request):
         return Response({"detail": "Invalid username or password."}, status=400)
     token, _ = Token.objects.get_or_create(user=user)
     return Response({"token": token.key, "user": profile(user)})
+
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([RegistrationThrottle])
+def register(request):
+    serializer = CustomerRegistrationSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    try:
+        user = serializer.save()
+    except IntegrityError as exc:
+        # The serializer's atomic transaction has already rolled back.
+        raise ValidationError({"detail": "Username or email is unavailable."}) from exc
+    return Response({"message": "Account created. Sign in to continue.", "username": user.username},
+                    status=status.HTTP_201_CREATED)
+
 
 @api_view(["GET"])
 def me(request):
