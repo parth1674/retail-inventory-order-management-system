@@ -38,7 +38,43 @@ function ConfirmForm({ title, message, close, action, done }) { return <Modal ti
 function OrderTable({ orders, onView, compact = false }) { return <div className="table-wrap"><table><thead><tr><th>Order ID</th><th>Customer</th><th>Date</th>{!compact && <th>Items</th>}<th>Amount</th><th>Status</th><th className="right">Action</th></tr></thead><tbody>{orders.map(o => <tr key={o.id}><td><button className="link" onClick={() => onView(o)}>{o.number}</button></td><td><b>{o.customer_name}</b>{!compact && <small>{o.customer_email}</small>}</td><td>{date(o.created_at)}</td>{!compact && <td>{o.items.reduce((n, i) => n + i.quantity, 0)}</td>}<td className="strong">{money(o.total)}</td><td><Badge state={o.status} /></td><td className="right"><button className="icon-btn" title="View order" aria-label={'View ' + o.number} onClick={() => onView(o)}><Eye size={18} /></button></td></tr>)}</tbody></table>{!orders.length && <Empty />}</div> }
 function Login({ onLogin }) {
   const [username, U] = useState(''), [password, P] = useState(''), [error, E] = useState(''), [busy, B] = useState(false);
-  const enter = async (u, p) => { E(''); B(true); try { const data = await api('/auth/login/', { method: 'POST', body: { username: u, password: p } }); sessionStorage.setItem('stockroom_token', data.token); onLogin(data.user) } catch (e) { E(e.message + ' — check that the Django server is running and demo data is seeded.') } finally { B(false) } };
+  const [creating, setCreating] = useState(false);
+  const [success, setSuccess] = useState('');
+  const emptyAccount = () => ({ name: '', username: '', email: '', password: '', confirmPassword: '' });
+  const [account, setAccount] = useState(emptyAccount);
+  const setAccountField = (field, value) => setAccount(previous => ({ ...previous, [field]: value }));
+
+  const enter = async (u, p) => {
+    E(''); setSuccess(''); B(true);
+    try {
+      const data = await api('/auth/login/', { method: 'POST', body: { username: u, password: p } });
+      sessionStorage.setItem('stockroom_token', data.token);
+      onLogin(data.user);
+    } catch (e) { E(e.message); }
+    finally { B(false); }
+  };
+
+  const changeMode = mode => {
+    E(''); setSuccess(''); P(''); setAccount(emptyAccount()); setCreating(mode);
+  };
+
+  const register = async e => {
+    e.preventDefault();
+    E(''); setSuccess('');
+    if (account.password !== account.confirmPassword) {
+      E('Passwords do not match.');
+      return;
+    }
+    B(true);
+    try {
+      const { confirmPassword, ...body } = account;
+      const result = await api('/auth/register/', { method: 'POST', body });
+      U(result.username); P('');
+      setAccount(emptyAccount()); setCreating(false);
+      setSuccess('Your customer account is ready. Sign in to continue.');
+    } catch (e) { E(e.message); }
+    finally { B(false); }
+  };
   return (
     <main className="login">
       <aside className="login-art">
@@ -81,9 +117,37 @@ function Login({ onLogin }) {
             <Boxes />
           </div>
 
-          <h2>Welcome back</h2>
-          <p>Sign in to your retail workspace.</p>
+          <h2>{creating ? 'Create your account' : 'Welcome back'}</h2>
+          <p>{creating ? 'Join Stockroom as a customer.' : 'Sign in to your retail workspace.'}</p>
 
+          {success && <div className="signup-success" role="status"><Check size={17} />{success}</div>}
+          {creating ? (
+            <form className="form" onSubmit={register}>
+              <Field label="Full name">
+                <input required maxLength={120} autoComplete="name" value={account.name}
+                  onChange={e => setAccountField('name', e.target.value)} placeholder="Enter your name" />
+              </Field>
+              <Field label="Email">
+                <input required type="email" maxLength={254} autoComplete="email" value={account.email}
+                  onChange={e => setAccountField('email', e.target.value)} placeholder="you@example.test" />
+              </Field>
+              <Field label="Username">
+                <input required minLength={3} maxLength={150} autoComplete="username" value={account.username}
+                  onChange={e => setAccountField('username', e.target.value)} placeholder="Choose a username" />
+              </Field>
+              <Field label="Password">
+                <input required type="password" minLength={12} maxLength={128} autoComplete="new-password" value={account.password}
+                  onChange={e => setAccountField('password', e.target.value)} placeholder="At least 12 characters" />
+              </Field>
+              <Field label="Confirm password">
+                <input required type="password" minLength={12} maxLength={128} autoComplete="new-password" value={account.confirmPassword}
+                  onChange={e => setAccountField('confirmPassword', e.target.value)} placeholder="Re-enter your password" />
+              </Field>
+              <p className="signup-note">Portfolio demo only. Use a test email address. Orders are not paid for or delivered.</p>
+              {error && <div className="error" role="alert">{error}</div>}
+              <Btn disabled={busy} type="submit">{busy ? 'Creating account…' : 'Create account'}</Btn>
+            </form>
+          ) : (
           <form
             className="form"
             onSubmit={e => {
@@ -120,8 +184,16 @@ function Login({ onLogin }) {
               {busy ? 'Signing in…' : 'Sign in'}
             </Btn>
           </form>
+          )}
 
-          {SHOW_DEMO_LOGIN && (
+          <div className="signup-switch">
+            <span>{creating ? 'Already have an account?' : 'New to Stockroom?'}</span>
+            <button type="button" disabled={busy} onClick={() => changeMode(!creating)}>
+              {creating ? 'Sign in' : 'Create an account'}
+            </button>
+          </div>
+
+          {!creating && SHOW_DEMO_LOGIN && (
             <>
               <div className="login-divider">
                 DEMO ACCOUNTS

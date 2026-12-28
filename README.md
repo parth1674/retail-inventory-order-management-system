@@ -5,7 +5,7 @@ A working portfolio/practice reconstruction of the **Retail Inventory & Order Ma
 ## What you can demonstrate
 
 - Store manager login: overview, category management, product catalogue CRUD (delete = archive), customers, inventory tracking, replenishment and stock adjustment history, order creation, confirmation, completion and cancellation.
-- Customer login: browse active catalogue, create multi-item orders, see personal order history.
+- Customer self-registration and login: create an individual non-staff account, browse active catalogue, create multi-item orders, and see only personal order history.
 - A relational schema, unique SKU/email validation, positive stock checks, foreign keys, transactional order and inventory operations.
 - Live dashboard values from API queries, rather than hard-coded charts.
 - Django REST Framework token-based authentication and server-side role permissions.
@@ -185,6 +185,14 @@ React.js (Vercel)
     -> Django REST Framework (Railway)
     -> Django ORM
     -> MySQL (Railway Private Network)
+
+### Customer account registration
+
+New visitors can select **Create an account** on the sign-in screen, register with a unique username and email, and then sign in as a customer. Signup creates a Django user and linked customer profile in one transaction. Manager privileges cannot be requested through signup. Existing manager and customer demo accounts and all order workflows remain unchanged.
+
+This public portfolio demo does not verify email addresses, send password-reset emails or accept payments or deliveries. Use fictional names and test email addresses. Registration has basic per-IP throttling; review abuse controls and identity verification before using it for real customers.
+
+API: `POST /api/auth/register/` with `name`, `username`, `email` and `password` (at least 12 characters). No database migration is needed for registration because the existing User and Customer models support this relationship.
 
 ### Production Verification
 
